@@ -1,4 +1,8 @@
 from init_selenium.langs import LANGUAGES
+from init_selenium.const import WINDOW_MIN, WINDOW_MAX, SPANISH, ENGLISH_USA, NO_REGEX
+from init_selenium.templates import EndpointFunctionStruct, EFSList
+from init_selenium.endpoint_detection import EndpointFunctionCaller
+from init_selenium.langs import LanguageManager
 import logging
 from typing import Optional, Tuple, Dict
 import time
@@ -28,75 +32,23 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Constants for window sizes and language preferences
-WINDOW_MIN = "min"
-WINDOW_MAX = "max"
-SPANISH = "Spanish-Spain"
-ENGLISH_USA = "English-USA"
-
-
-class Language(BaseModel):
-    name: str
-    langcode: tuple[str, str]
-
-
-class LanguageManager:
-    """Handles browser language settings using a JSON configuration file"""
-
-    def __init__(self, lang: str):
-        """
-        Initialize a LanguageManager instance for a given language.
-
-        Parameters:
-            lang (str): Name of the language to set in the browser.
-
-        Attributes:
-            lang (Language): A Language instance containing the language name and language code.
-        """
-        self.__separator = ","
-        self.lang: Language = self.__get_lang(lang)
-
-    def __get_lang(self, lang: str) -> Language:
-        return Language(**{"name": lang, 
-                           "langcode": self.__get_language_code(lang=lang)
-                           })
-
-    def __get_language_code(self, lang: str) -> Tuple[str, str]:
-        """
-        Retrieves language code from JSON configuration
-        Returns tuple of (language_code, language_code)
-        """
-
-        lang_label: str = LANGUAGES["langs"].get(lang, None)
-
-        if lang_label is None:
-            raise KeyError(f"Language '{self.langcode}' not found in configuration")
-
-        if self.__separator not in lang_label:
-            # Extract primary language code
-            primary_lang = lang_label.strip()
-            return primary_lang, primary_lang
-        else:
-            try:
-                # Extract primary and secondary language codes
-                primary_lang, secondary_lang = lang_label.split(self.__separator)
-                return primary_lang.strip(), secondary_lang.strip()
-            except ValueError:
-                raise ValueError(f"Invalid language label: {lang_label}")
-
 
 class DriverInit:
 
     def __init__(self,
                  drivers_route: Optional[str] = None,
                  user_agent: Optional[str] = None,
-                 language: Tuple[str, str] | LanguageManager = ENGLISH_USA,
+                 language: Tuple[str, str] | LanguageManager = None,
                  force_install: bool = False
                  ):
+        
         self.drivers_route = drivers_route
         self.user_agent = user_agent
 
-        if isinstance(language, LanguageManager):
+        # Validate and set language
+        if language is None:
+            language = LanguageManager(ENGLISH_USA).lang.langcode
+        elif isinstance(language, LanguageManager):
             self.language = language.lang.langcode
         else:
             self.language = language
@@ -256,15 +208,6 @@ class DriverInit:
             logger.error(f"Invalid phone format for phone: {phone}")
             raise ValueError(f"Invalid phone format for phone: {phone}")
         
-    def mail_inbox(self, url: str):
-        # https://mail.google.com/mail/u/0/#inbox
-        # pattern = r"(?i)\binbox\b"
-        # if re.search(pattern, url):
-        #     return True
-        # else:
-        #     return False
-        return url == "https://mail.google.com/mail/u/0/#inbox"
-        
     def detect_recovery_url(self, url: str):
         pattern = r"(?i)\brecoveryoptions\b"
         if re.search(pattern, url):
@@ -306,32 +249,11 @@ class DriverInit:
             Exception: If there are too many attempts to log in.
         """
 
-        # hay que dividir los diferentes endpoints en funciones que los detecten en base a la url actual
-        #  y realicen las operaciones necesarias, asi se elimina la complejidad secuencial y 
-        #  se evita tener que usar tantos ifs y simular diferentes supuestos, así es mas fácil de entender el código y de expandirlo
-        # (ya que añadir una nueva funcionalidad implicaria unicamente añadir una funcion en la pila de llamadas que detecte 
-        #  si nos encontramos en el endpoint deseado y realice las operaciones correspondientes, en la pila de llamadas se ejecutan 
-        # de una en una estas funciones de deteccion de endpoints, hasta que finalice el logeo o suceda un error)
-
-        # check if driver url is a gmail login page. Examples of gmail login urls:
-        # https://accounts.google.com/o/oauth2/v2/auth/oauthchooseaccount?state=954a4d12-ee91-4878-bb5b-39a552d29ab7&access_type=offline&prompt=consent&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile&response_type=code&client_id=779010036194-lf6spugv22vvj41pqjdj4d8k2tq7o5fd.apps.googleusercontent.com&redirect_uri=https%3A%2F%2Fwww.canva.com%2Foauth%2Fauthorized%2Fgoogle&service=lso&o2v=2&flowName=GeneralOAuthFlow
-        # https://accounts.google.com/o/oauth2/v2/auth/oauthchooseaccount?gsiwebsdk=3&client_id=1062961139910-l2m55cb9h51u5cuc9c56eb3fevouidh9.apps.googleusercontent.com&scope=openid%20profile%20email&redirect_uri=storagerelay%3A%2F%2Fhttps%2Fclaude.ai%3Fid%3Dauth472406&prompt=consent&access_type=offline&response_type=code&include_granted_scopes=true&enable_granular_consent=true&service=lso&o2v=2&flowName=GeneralOAuthFlow
-        # https://accounts.google.com/o/oauth2/v2/auth/oauthchooseaccount?gsiwebsdk=3&client_id=124072386181-eogtmmv0qose5ovudl946d83miv1ia89.apps.googleusercontent.com&scope=openid%20email%20profile&redirect_uri=storagerelay%3A%2F%2Fhttps%2Fes.khanacademy.org%3Fid%3Dauth927739&prompt=consent&access_type=offline&response_type=code&include_granted_scopes=true&enable_granular_consent=true&service=lso&o2v=2&flowName=GeneralOAuthFlow
-        # https://accounts.google.com/o/oauth2/v2/auth/oauthchooseaccount?response_type=code&client_id=455662147616-fai32tqkrc0mqkouoe6l0suk287lkb1k.apps.googleusercontent.com&state=eyJ0b2tlbiI6IjBwN2t4YnlCSUs0anJCbWdqLWVmV3ciLCJtZXRhZGF0YSI6eyJwcm9tcHRPbkR1cGxpY2F0ZUVtYWlsIjoidHJ1ZSIsImludGVudGlvbiI6InNpZ24taW4ifX0&code_challenge=cz8bcFWivS3eJQsEE-XztVxDrXdCa4RrTBJeclcqWQg&code_challenge_method=S256&redirect_uri=https%3A%2F%2Faccounts.x.ai%2Fexchange-token%2F&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile&prompt=select_account&service=lso&o2v=2&flowName=GeneralOAuthFlow
-        
+        # Check auth fields like mail and phone are valid
         self.check_auth_fields(mail=mail, phone=phone)
         
-        # wt.until(ec.presence_of_element_located((By.CSS_SELECTOR, 'input[name="identifier"]'))).send_keys(mail)
-        # time.sleep(1)
-        # wt.until(ec.presence_of_element_located((By.XPATH, '//span[.="Siguiente"]'))).click()
-        # time.sleep(1)
-        # wt.until(ec.presence_of_element_located((By.CSS_SELECTOR, 'input[name="Passwd"]'))).send_keys(password)
-        # time.sleep(1)
-        # wt.until(ec.presence_of_element_located((By.XPATH, '//span[.="Siguiente"]'))).click()
-        # time.sleep(2)
-
-        # if True:
-        try:
+        # FUNCTION DECLARATION
+        def type_email(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
             # Replace 'input_selector' with the actual selector for Gemini AI's input box.
             try:
                 mail_box = new_driver.find_element(By.CSS_SELECTOR, 'input[name="identifier"]')
@@ -341,6 +263,7 @@ class DriverInit:
             except (NoSuchElementException, TimeoutException):
                 pass
 
+        def type_password(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
             # Find the password input box and enter the password.
             try:
                 pwd_box = new_wt.until(ec.element_to_be_clickable((By.CSS_SELECTOR, 'input[name="Passwd"]')))
@@ -349,7 +272,8 @@ class DriverInit:
                 time.sleep(2)  # Wait for page to respond.
             except (NoSuchElementException, TimeoutException):
                 pass
-            # input("Press Enter to continue...")
+
+        def type_phone(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
             # Telephone input box
             try:
                 tp_box = new_wt.until(ec.visibility_of_element_located((By.CSS_SELECTOR, 'input[type="tel"]')))
@@ -358,11 +282,24 @@ class DriverInit:
             except (NoSuchElementException, TimeoutException):
                 pass
 
+        def check_if_2steps_verif_suggested(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            # See if mobile identity verification is required
+            time.sleep(2)
+            while 1:
+                try:
+                    vrf = new_wt.until(ec.presence_of_element_located((By.XPATH, '//span[.="Verificación en dos pasos"]')))
+                    print(vrf.text)
+                    time.sleep(2)
+                except (NoSuchElementException, TimeoutException):
+                    break
+
+        def check_if_recovery_options_suggested(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
             # see if recovery options
             if self.detect_recovery_url(new_driver.current_url):
                 cancel_button = new_wt.until(ec.element_to_be_clickable((By.XPATH, '//div[.="Cancelar"]')))
                 cancel_button.click()
 
+        def check_if_home_address_suggested(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
             # stablish home address
             if self.detect_home_address_url(new_driver.current_url):
                 # skip_button = new_wt.until(ec.element_to_be_clickable((By.XPATH, '//div[.="Saltar"]')))
@@ -375,17 +312,8 @@ class DriverInit:
                     # addrs_box.send_keys(address)
                     # addrs_box.send_keys(Keys.RETURN)
                     # time.sleep(2)
-
-            # See if mobile identity verification is required
-            time.sleep(2)
-            while 1:
-                try:
-                    vrf = new_wt.until(ec.presence_of_element_located((By.XPATH, '//span[.="Verificación en dos pasos"]')))
-                    print(vrf.text)
-                    time.sleep(2)
-                except (NoSuchElementException, TimeoutException):
-                    break
-
+                    
+        def check_if_too_many_attempts(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
             # check if too many attempts:
             try:
                 new_driver.find_element(By.XPATH, '//span[.="Too many attempts. Please try again later."]')
@@ -397,6 +325,7 @@ class DriverInit:
             except (NoSuchElementException, TimeoutException, InvalidElementStateException):
                 pass
             
+        def check_if_verification_code(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
             # if case pin code is required
             try:
                 code_box = new_wt.until(ec.element_to_be_clickable((By.CSS_SELECTOR, 'input#idvPin')))
@@ -411,9 +340,10 @@ class DriverInit:
             except (NoSuchElementException, InvalidSelectorException, TimeoutException) as e:
                 pass
 
+        def check_if_capcha(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+                        # check if we are in captcha page
             while 1:
                 curr_url = new_driver.current_url
-                # check if we are in captcha page
 
                 try:
                     url_part = curr_url[:29]
@@ -438,40 +368,50 @@ class DriverInit:
                 print("do captcha")
                 print("curr:", curr_url)
 
+        def not_saving_info(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            # cancel saving any info about our account
             try:
-                # cancel saving any info about our account
                 new_driver.find_element(By.XPATH, '//button[.="Cancelar"]').click()
             except (NoSuchElementException, InvalidSelectorException, ElementNotInteractableException):
                 pass
+
+
+        def not_following_suggestions(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            # don't follow suggestions
             try:
-                # not follow suggestions
                 new_driver.find_element(By.XPATH, '//button[.="Ahora no"]').click()
             except (NoSuchElementException, InvalidSelectorException):
                 pass
 
-        except Exception as e:
-            new_driver.quit()
-            raise Exception(e)
-        # input("Press Enter to continue...")
 
-        # new_driver.quit()
+        # Try to login
+        try:
+            # create end cases
+            end_cases = EndpointFunctionStruct(
+                regex=r"^https://mail.google.com/mail/u/0/#inbox",
+                func=lambda: None
+            )
+            efss = EFSList([
+                EndpointFunctionStruct(
+                    regex=NO_REGEX,
+                    func=type_email
+                ),
+                ...
+            ])
+            # create function caller
+            caller = EndpointFunctionCaller(
+                driver=new_driver, 
+                wait=new_wt, 
+                end_cases=end_cases, 
+                efss=efss)
+        except Exception as e:
+            logger.error(f"Error in pass_gmail_login: {e}")
+            raise Exception(f"Error in pass_gmail_login: {e}")
+
         return new_driver, new_wt
 
-
-if __name__ == "__main__":
-    try:
-    # if True:
-        initializer = DriverInit(language=LanguageManager(SPANISH))
-        _driver, _wait = initializer.create_driver(
-            window_size=WINDOW_MAX,
-            undetectable=True
-        )
-        # _driver.get("https://www.google.com/")
-        initializer.pass_gmail_login(_driver, _wait, "5x4xK@example.com", "password", "+34123456789")
-        input("Press Enter to continue...")
-        _driver.quit()
-
-    except Exception as e:
-        logger.error(f"Error in main execution: {e}")
-    finally:
-        _driver.quit()
+        # check if driver url is a gmail login page. Examples of gmail login urls:
+        # https://accounts.google.com/o/oauth2/v2/auth/oauthchooseaccount?state=954a4d12-ee91-4878-bb5b-39a552d29ab7&access_type=offline&prompt=consent&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile&response_type=code&client_id=779010036194-lf6spugv22vvj41pqjdj4d8k2tq7o5fd.apps.googleusercontent.com&redirect_uri=https%3A%2F%2Fwww.canva.com%2Foauth%2Fauthorized%2Fgoogle&service=lso&o2v=2&flowName=GeneralOAuthFlow
+        # https://accounts.google.com/o/oauth2/v2/auth/oauthchooseaccount?gsiwebsdk=3&client_id=1062961139910-l2m55cb9h51u5cuc9c56eb3fevouidh9.apps.googleusercontent.com&scope=openid%20profile%20email&redirect_uri=storagerelay%3A%2F%2Fhttps%2Fclaude.ai%3Fid%3Dauth472406&prompt=consent&access_type=offline&response_type=code&include_granted_scopes=true&enable_granular_consent=true&service=lso&o2v=2&flowName=GeneralOAuthFlow
+        # https://accounts.google.com/o/oauth2/v2/auth/oauthchooseaccount?gsiwebsdk=3&client_id=124072386181-eogtmmv0qose5ovudl946d83miv1ia89.apps.googleusercontent.com&scope=openid%20email%20profile&redirect_uri=storagerelay%3A%2F%2Fhttps%2Fes.khanacademy.org%3Fid%3Dauth927739&prompt=consent&access_type=offline&response_type=code&include_granted_scopes=true&enable_granular_consent=true&service=lso&o2v=2&flowName=GeneralOAuthFlow
+        # https://accounts.google.com/o/oauth2/v2/auth/oauthchooseaccount?response_type=code&client_id=455662147616-fai32tqkrc0mqkouoe6l0suk287lkb1k.apps.googleusercontent.com&state=eyJ0b2tlbiI6IjBwN2t4YnlCSUs0anJCbWdqLWVmV3ciLCJtZXRhZGF0YSI6eyJwcm9tcHRPbkR1cGxpY2F0ZUVtYWlsIjoidHJ1ZSIsImludGVudGlvbiI6InNpZ24taW4ifX0&code_challenge=cz8bcFWivS3eJQsEE-XztVxDrXdCa4RrTBJeclcqWQg&code_challenge_method=S256&redirect_uri=https%3A%2F%2Faccounts.x.ai%2Fexchange-token%2F&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile&prompt=select_account&service=lso&o2v=2&flowName=GeneralOAuthFlow

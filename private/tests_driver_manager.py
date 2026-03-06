@@ -1,5 +1,5 @@
 import sys
-from const import MAIN_DIR, TESTING_MAIL, TESTING_MAIL_PWD, TESTING_PHONE
+from private.private_const import MAIN_DIR, TESTING_MAIL, TESTING_MAIL_PWD, TESTING_PHONE
 # your path in here
 sys.path.append("C:\\CODE_FOLDER\\init_selenium\\src")
 import unittest

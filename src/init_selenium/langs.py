@@ -1,3 +1,50 @@
+from typing import Tuple
+from init_selenium.templates import Language
+
+class LanguageManager:
+    """Handles browser language settings using a JSON configuration file"""
+
+    def __init__(self, lang: str):
+        """
+        Initialize a LanguageManager instance for a given language.
+
+        Parameters:
+            lang (str): Name of the language to set in the browser.
+
+        Attributes:
+            lang (Language): A Language instance containing the language name and language code.
+        """
+        self.__separator = ","
+        self.lang: Language = self.__get_lang(lang)
+
+    def __get_lang(self, lang: str) -> Language:
+        return Language(**{"name": lang, 
+                           "langcode": self.__get_language_code(lang=lang)
+                           })
+
+    def __get_language_code(self, lang: str) -> Tuple[str, str]:
+        """
+        Retrieves language code from JSON configuration
+        Returns tuple of (language_code, language_code)
+        """
+
+        lang_label: str = LANGUAGES["langs"].get(lang, None)
+
+        if lang_label is None:
+            raise KeyError(f"Language '{self.lang}' not found in configuration")
+
+        if self.__separator not in lang_label:
+            # Extract primary language code
+            primary_lang = lang_label.strip()
+            return primary_lang+"-"+primary_lang.upper(), primary_lang
+        else:
+            try:
+                # Extract primary and secondary language codes
+                primary_lang, secondary_lang = lang_label.split(self.__separator)
+                return primary_lang.strip(), secondary_lang.strip()
+            except ValueError:
+                raise ValueError(f"Invalid language label: {lang_label}")
+
 LANGUAGES = {
     "langs": 
           {"Abkhazian": "ab",
