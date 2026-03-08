@@ -2,6 +2,7 @@ from init_selenium.langs import LANGUAGES
 from init_selenium.const import WINDOW_MIN, WINDOW_MAX, SPANISH, ENGLISH_USA, NO_REGEX
 from init_selenium.templates import EndpointFunctionStruct, EFSList
 from init_selenium.endpoint_detection import EndpointFunctionCaller
+from init_selenium.efs_collections.efs_gmail_collection import EFSGmailCollection, EFSGmailEndCasesCollection
 from init_selenium.langs import LanguageManager
 import logging
 from typing import Optional, Tuple, Dict
@@ -375,6 +376,9 @@ class DriverInit:
             except (NoSuchElementException, InvalidSelectorException, ElementNotInteractableException):
                 pass
 
+        def check_if_mail_inbox(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            pass
+
 
         def not_following_suggestions(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
             # don't follow suggestions
@@ -383,27 +387,42 @@ class DriverInit:
             except (NoSuchElementException, InvalidSelectorException):
                 pass
 
+        # Create efss
+
+        gmail_end_cases = EFSGmailEndCasesCollection(
+            driver=new_driver,
+            wait=new_wt,
+            check_if_mail_inbox=check_if_mail_inbox,
+        )
+
+        gmail_efss = EFSGmailCollection(
+            driver=new_driver, 
+            wait=new_wt,
+            type_email=type_email,
+            type_password=type_password,
+            type_phone=type_phone,
+            check_if_2steps_verif_suggested=check_if_2steps_verif_suggested,
+            check_if_recovery_options_suggested=check_if_recovery_options_suggested,
+            check_if_home_address_suggested=check_if_home_address_suggested,
+            check_if_too_many_attempts=check_if_too_many_attempts,
+            check_if_verification_code=check_if_verification_code,
+            check_if_capcha=check_if_capcha,
+            not_saving_info=not_saving_info,
+            not_following_suggestions=not_following_suggestions
+            )
 
         # Try to login
         try:
-            # create end cases
-            end_cases = EndpointFunctionStruct(
-                regex=r"^https://mail.google.com/mail/u/0/#inbox",
-                func=lambda: None
-            )
-            efss = EFSList([
-                EndpointFunctionStruct(
-                    regex=NO_REGEX,
-                    func=type_email
-                ),
-                ...
-            ])
+            list_end_cases = gmail_end_cases.return_efss()
+            list_efss = gmail_efss.return_efss()
             # create function caller
             caller = EndpointFunctionCaller(
                 driver=new_driver, 
                 wait=new_wt, 
-                end_cases=end_cases, 
-                efss=efss)
+                end_cases=list_end_cases, 
+                efss=list_efss
+            )
+            caller.loop()
         except Exception as e:
             logger.error(f"Error in pass_gmail_login: {e}")
             raise Exception(f"Error in pass_gmail_login: {e}")

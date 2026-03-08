@@ -4,4 +4,4 @@ WINDOW_MAX = "max"
 SPANISH = "Spanish-Spain"
 ENGLISH_USA = "English-USA"
 
-NO_REGEX = "##NO_REGEX##"
+NO_REGEX = r"##NO_REGEX##"

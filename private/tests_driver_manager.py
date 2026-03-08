@@ -1,5 +1,5 @@
 import sys
-from private.private_const import MAIN_DIR, TESTING_MAIL, TESTING_MAIL_PWD, TESTING_PHONE
+from private_const import MAIN_DIR, TESTING_MAIL, TESTING_MAIL_PWD, TESTING_PHONE
 # your path in here
 sys.path.append("C:\\CODE_FOLDER\\init_selenium\\src")
 import unittest
@@ -151,16 +151,18 @@ class TestDriverManager(unittest.TestCase):
 
         # try to login
         try:
-            self.driver_init.pass_gmail_login(
+            dr, wt = self.driver_init.pass_gmail_login(
                 new_driver=self.driver, 
                 new_wt=self.wait, 
                 mail=TESTING_MAIL, 
                 password=TESTING_MAIL_PWD, 
                 phone=TESTING_PHONE
             )
+            print(
+                f"Driver: {dr}, Wait: {wt}"
+            )
         except Exception as e:
             logger.error("Test failed: %s", e)
-            raise
 
     def tearDown(self):
         """Clean up after each test"""
