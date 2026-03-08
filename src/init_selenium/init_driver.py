@@ -3,6 +3,7 @@ from init_selenium.const import WINDOW_MIN, WINDOW_MAX, SPANISH, ENGLISH_USA, NO
 from init_selenium.templates import EndpointFunctionStruct, EFSList
 from init_selenium.endpoint_detection import EndpointFunctionCaller
 from init_selenium.efs_collections.efs_gmail_collection import EFSGmailCollection, EFSGmailEndCasesCollection
+from init_selenium.efs_collections.efs_microsoft_collection import EFSMicrosoftCollection, EFSMicrosoftEndCasesCollection
 from init_selenium.langs import LanguageManager
 import logging
 from typing import Optional, Tuple, Dict
@@ -426,6 +427,152 @@ class DriverInit:
         except Exception as e:
             logger.error(f"Error in pass_gmail_login: {e}")
             raise Exception(f"Error in pass_gmail_login: {e}")
+
+        return new_driver, new_wt
+
+    def pass_microsoft_login(
+            self,
+            new_driver: uc.Chrome, #| webdriver.Chrome,
+            new_wt: WebDriverWait,
+            mail: str,
+            password: str,
+            phone: str
+        ):
+        """
+        Pass Microsoft login using the provided email and password.
+        IMPORTANT: This method will work only if driver is already in microsoft login page,
+        otherwise it won't work.
+
+        Args:
+            new_driver: A new instance of the webdriver.Chrome class.
+            new_wt: A new instance of the WebDriverWait class.
+            mail: The email address to use for logging in.
+            password: The password to use for logging in.
+            phone: The phone number associated with the account (if required).
+
+        Returns:
+            A tuple containing the new webdriver and WebDriverWait instances.
+
+        Raises:
+            Exception: If there are too many attempts to log in.
+        """
+
+        # Check auth fields like mail and phone are valid
+        self.check_auth_fields(mail=mail, phone=phone)
+        
+        # FUNCTION DECLARATION
+        def type_email(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            try:
+                mail_box = new_wt.until(ec.element_to_be_clickable((By.CSS_SELECTOR, 'input[name="loginfmt"]')))
+                mail_box.send_keys(mail)
+                mail_box.send_keys(Keys.RETURN)
+                time.sleep(2)
+            except (NoSuchElementException, TimeoutException):
+                pass
+
+        def type_password(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            try:
+                pwd_box = new_wt.until(ec.element_to_be_clickable((By.CSS_SELECTOR, 'input[name="passwd"]')))
+                pwd_box.send_keys(password)
+                pwd_box.send_keys(Keys.RETURN)
+                time.sleep(2)
+            except (NoSuchElementException, TimeoutException):
+                pass
+
+        def type_phone(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            try:
+                tp_box = new_wt.until(ec.visibility_of_element_located((By.CSS_SELECTOR, 'input[type="tel"]')))
+                tp_box.send_keys(phone)
+                tp_box.send_keys(Keys.RETURN)
+            except (NoSuchElementException, TimeoutException):
+                pass
+
+        def check_if_2steps_verif_suggested(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            # Placeholder for Microsoft 2-step verification detection
+            time.sleep(2)
+
+        def check_if_recovery_options_suggested(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            # Placeholder for Microsoft recovery options detection
+            pass
+
+        def check_if_home_address_suggested(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            # Placeholder for Microsoft home address detection
+            pass
+                    
+        def check_if_too_many_attempts(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            # Placeholder for Microsoft too many attempts detection
+            pass
+            
+        def check_if_verification_code(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            try:
+                # Common selector for Microsoft verification code
+                code_box = new_wt.until(ec.element_to_be_clickable((By.CSS_SELECTOR, 'input[name="otc"]')))
+                code = input("Enter Microsoft confirmation code: ")
+                code_box.send_keys(code)
+                code_box.send_keys(Keys.RETURN)
+                time.sleep(2)
+            except (NoSuchElementException, InvalidSelectorException, TimeoutException):
+                pass
+
+        def check_if_capcha(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            # Placeholder for Microsoft captcha detection
+            pass
+
+        def not_saving_info(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            try:
+                # Microsoft "Stay signed in?" prompt
+                new_driver.find_element(By.ID, 'idBtn_Back').click() # No button
+            except (NoSuchElementException, InvalidSelectorException, ElementNotInteractableException):
+                pass
+
+        def not_following_suggestions(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            try:
+                new_driver.find_element(By.ID, 'iShowSkip').click()
+            except (NoSuchElementException, InvalidSelectorException):
+                pass
+
+        def check_if_outlook_inbox(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            pass
+        
+        # Create efss
+
+        microsoft_end_cases = EFSMicrosoftEndCasesCollection(
+            driver=new_driver,
+            wait=new_wt,
+            check_if_outlook_inbox=check_if_outlook_inbox,
+        )
+
+        microsoft_efss = EFSMicrosoftCollection(
+            driver=new_driver, 
+            wait=new_wt,
+            type_email=type_email,
+            type_password=type_password,
+            type_phone=type_phone,
+            check_if_2steps_verif_suggested=check_if_2steps_verif_suggested,
+            check_if_recovery_options_suggested=check_if_recovery_options_suggested,
+            check_if_home_address_suggested=check_if_home_address_suggested,
+            check_if_too_many_attempts=check_if_too_many_attempts,
+            check_if_verification_code=check_if_verification_code,
+            check_if_capcha=check_if_capcha,
+            not_saving_info=not_saving_info,
+            not_following_suggestions=not_following_suggestions
+            )
+
+        # Try to login
+        try:
+            list_end_cases = microsoft_end_cases.return_efss()
+            list_efss = microsoft_efss.return_efss()
+            # create function caller
+            caller = EndpointFunctionCaller(
+                driver=new_driver, 
+                wait=new_wt, 
+                end_cases=list_end_cases, 
+                efss=list_efss
+            )
+            caller.loop()
+        except Exception as e:
+            logger.error(f"Error in pass_microsoft_login: {e}")
+            raise Exception(f"Error in pass_microsoft_login: {e}")
 
         return new_driver, new_wt
 
