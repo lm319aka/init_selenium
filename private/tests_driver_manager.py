@@ -1,5 +1,5 @@
 import sys
-from private_const import MAIN_DIR, TESTING_MAIL, TESTING_MAIL_PWD, TESTING_PHONE
+from private_const import MAIN_DIR, TESTING_MAIL, TESTING_MAIL_PWD, TESTING_PHONE, TESTING_MAIL_MICROSOFT, TESTING_MAIL_MICROSOFT_PWD
 # your path in here
 sys.path.append("C:\\CODE_FOLDER\\init_selenium\\src")
 import unittest
@@ -164,6 +164,28 @@ class TestDriverManager(unittest.TestCase):
         except Exception as e:
             logger.error("Test failed: %s", e)
 
+    def test_microsoft_login(self):
+        """Test gmail login with valid credentials"""
+
+        # first go to gmail login
+        self.driver.get("https://login.microsoftonline.com/common/oauth2/v2.0/authorize?scope=service%3A%3Aaccount.microsoft.com%3A%3AMBI_SSL%20openid%20profile%20offline_access&response_type=code&client_id=81feaced-5ddd-41e7-8bef-3e20a2689bb7&redirect_uri=https%3A%2F%2Faccount.microsoft.com%2Fauth%2Fcomplete-signin-oauth&client-request-id=5992e0d1-786c-4ccc-9c7a-388e91df6870&x-client-SKU=MSAL.Desktop&x-client-Ver=4.79.2.0&prompt=login&client_info=1&state=H4sIAAAAAAAEAAXBN6KCMAAA0Lu4MkgJGIY_SOihKAJBNsBQlaoCnv6_d0hemmg1cREsTzRyIDt62Km2TkmuwXz3Gto3GpJNfVtlq0pnu4rUvQx4_W1WGrbFDS3QOH1OrCjADmeCxe_R06_p7sK8L7y5HoLhHJmtf--J7DJUmtDoFo0RTBoj0lsJHXQOBYLiSSlWCdVGEJZHILDsl5SXb5HBLzDtSuuVaEU48S6xGv4Emcc4ZRmB40HqeMjvdCApHDvm1xeaQULrLVji1vii1ZrYW0zR5UWY_u30Ve9zumwUJfANk4C5NimfkISg-nhl6yyLCMJrLWXFrVRNqKsLOONIC1PEkMqGOCCnGfoPPI_DI7fYX8TnBAHcbJTqqREXs2nZbsvHHPMxrPtzb7uhV8ASSlT7PKwM_h3-AfIuOkpuAQAA&msaoauth2=true&instance_aware=true&lc=3082")
+
+        # try to login
+        try:
+            dr, wt = self.driver_init.pass_microsoft_login(
+                new_driver=self.driver, 
+                new_wt=self.wait, 
+                mail=TESTING_MAIL_MICROSOFT, 
+                password=TESTING_MAIL_MICROSOFT_PWD, 
+                phone=TESTING_PHONE
+            )
+            print(
+                f"Driver: {dr}, Wait: {wt}"
+            )
+        except Exception as e:
+            logger.error("Test failed: %s", e)
+            raise Exception(e)
+
     def tearDown(self):
         """Clean up after each test"""
         try:
@@ -176,6 +198,6 @@ if __name__ == "__main__":
     # unittest.main()
 
     suite = unittest.TestSuite()
-    suite.addTest(TestDriverManager("test_gmail_login"))
+    suite.addTest(TestDriverManager("test_microsoft_login"))
     runner = unittest.TextTestRunner()
     runner.run(suite)

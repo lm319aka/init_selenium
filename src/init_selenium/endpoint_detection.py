@@ -81,10 +81,12 @@ class EndpointFunctionCaller:
                 for efs in self.end_cases.efss:
                     if (re.match(efs.regex, self.driver.current_url) or efs.regex == NO_REGEX):#and self.__actual_func != efs.func:
                         print("     executing end case:", efs.func.__name__)
-                        efs.func(self.driver, self.wait)
-                        self.__actual_func = efs.func
-                        self.__exit_loop = True
-                        break
+                        if efs.func(self.driver, self.wait):
+                            self.__actual_func = efs.func
+                            self.__exit_loop = True
+                            break
+                        else:
+                            self.__actual_iter += 1
                     else:
                         self.__actual_iter += 1
                 if self.__exit_loop:

@@ -469,16 +469,37 @@ class DriverInit:
                 time.sleep(2)
             except (NoSuchElementException, TimeoutException):
                 pass
+        
+        def verif_with_other_mail(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            # Placeholder for Microsoft verification with other mail
+            write_code = False
+            if write_code:
+                code = input("Enter Microsoft confirmation code: ")
+                new_wt.until(ec.element_to_be_clickable((By.CSS_SELECTOR, 'div[data-testid="proof-confirmation-email-input"]'))).send_keys(code + Keys.RETURN)
+                # confirmation button: button[data-testid="primaryButton"]
+            else:
+                new_wt.until(ec.element_to_be_clickable((By.XPATH, '//span[.="Usar la contraseña" and @role="button"]'))).click()
+            time.sleep(2)
 
         def type_password(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
             try:
-                pwd_box = new_wt.until(ec.element_to_be_clickable((By.CSS_SELECTOR, 'input[name="passwd"]')))
+                pwd_box = new_wt.until(ec.element_to_be_clickable((By.ID, 'passwordEntry')))
                 pwd_box.send_keys(password)
                 pwd_box.send_keys(Keys.RETURN)
                 time.sleep(2)
             except (NoSuchElementException, TimeoutException):
                 pass
 
+        def passkey_creation_interrupted(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            new_wt.until(ec.element_to_be_clickable((By.XPATH, '//button[.="No"]'))).click()
+
+        def mantain_session(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            stay_signed = False
+            if stay_signed:
+                new_wt.until(ec.element_to_be_clickable((By.XPATH, '//button[.="Sí"]'))).click()
+            else:
+                new_wt.until(ec.element_to_be_clickable((By.XPATH, '//button[.="No"]'))).click()
+            
         def type_phone(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
             try:
                 tp_box = new_wt.until(ec.visibility_of_element_located((By.CSS_SELECTOR, 'input[type="tel"]')))
@@ -532,21 +553,33 @@ class DriverInit:
                 pass
 
         def check_if_outlook_inbox(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
-            pass
+            return True
         
+        def try_later_error(new_driver: webdriver.Chrome | uc.Chrome, new_wt: WebDriverWait):
+            try:
+                if new_wt.until(ec.text_to_be_present_in_element((By.CSS_SELECTOR, 'h1[data-testid="title"]'), 'Inténtelo de nuevo más tarde')):
+                    return True
+                else:
+                    return False
+            except (NoSuchElementException, TimeoutException):
+                return False
         # Create efss
 
         microsoft_end_cases = EFSMicrosoftEndCasesCollection(
             driver=new_driver,
             wait=new_wt,
             check_if_outlook_inbox=check_if_outlook_inbox,
+            try_later_error=try_later_error
         )
 
         microsoft_efss = EFSMicrosoftCollection(
             driver=new_driver, 
             wait=new_wt,
             type_email=type_email,
+            verif_with_other_mail=verif_with_other_mail,
             type_password=type_password,
+            passkey_creation_interrupted=passkey_creation_interrupted,
+            mantain_session=mantain_session,
             type_phone=type_phone,
             check_if_2steps_verif_suggested=check_if_2steps_verif_suggested,
             check_if_recovery_options_suggested=check_if_recovery_options_suggested,
