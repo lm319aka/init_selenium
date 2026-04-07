@@ -190,6 +190,7 @@ class TestDriverManager(unittest.TestCase):
         """Clean up after each test"""
         try:
             if getattr(self, "driver", None):
+                # input("Press Enter to close the browser...")
                 self.driver.quit()
         except Exception:
             pass

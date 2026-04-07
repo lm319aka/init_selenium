@@ -17,20 +17,25 @@ from init_selenium.templates import EndpointFunctionStruct, EFSList
 from typing import Callable
 
 class EFSCollection:
-    def __init__(self, driver: webdriver.Chrome, wait: WebDriverWait, **kwargs: Callable):
+    def __init__(self, 
+                 driver: webdriver.Chrome, 
+                 wait: WebDriverWait, 
+                 mail: str = None, 
+                 password: str = None, 
+                 phone: str = None,
+                 **kwargs: Callable):
         self.driver = driver
         self.wait = wait
+        self.mail = mail
+        self.password = password
+        self.phone = phone
         self.funcs = kwargs
     
     def return_efss(self) -> EFSList:
-        # efss = [attrib for attrib in vars(self).values() if isinstance(attrib, EndpointFunctionStruct)]
-        
-        # efss = []
-        # for attrib in vars(self).values():
-            # if isinstance(attrib, EndpointFunctionStruct):
-            #     efss.append(attrib)
-            # if hasattr(attrib, "regex") and hasattr(attrib, "func") and hasattr(attrib, "max_func_repetition"):
-            #     efss.append(attrib)
-        # FIXME: hay que ver pq no funciona lo de arriba o funciona solo para el ultimo endpoint
-        efss = list(vars(self).values())[3:]
-        return EFSList(**{"efss": efss})
+        """Dynamically collects all EndpointFunctionStruct attributes from the instance."""
+        efss = []
+        for attr_name in dir(self):
+            attr_value = getattr(self, attr_name)
+            if isinstance(attr_value, EndpointFunctionStruct):
+                efss.append(attr_value)
+        return EFSList(efss=efss)

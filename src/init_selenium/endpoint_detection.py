@@ -1,98 +1,79 @@
+import re
+import time
+import logging
+from typing import Callable, Optional, Tuple
+from selenium import webdriver
+from selenium.webdriver.support.ui import WebDriverWait
 from init_selenium.templates import EndpointFunctionStruct, EFSList
 from init_selenium.const import NO_REGEX
-import re, time
-from typing import Callable
-from pydantic import BaseModel
-from selenium import webdriver
-from selenium.webdriver.chrome.service import Service
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.support.ui import WebDriverWait
-import chromedriver_autoinstaller
-import undetected_chromedriver as uc
-from webdriver_manager.core.manager import DriverManager
 
-from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
-from selenium.webdriver.support.ui import Select
-from selenium.webdriver.support import expected_conditions as ec
-from selenium.common.exceptions import *
-
+logger = logging.getLogger(__name__)
 
 class EndpointFunctionCaller:
-
     def __init__(self, 
                  driver: webdriver.Chrome, 
                  wait: WebDriverWait,
-                 end_cases: EndpointFunctionStruct | EFSList,
+                 end_cases: EFSList,
                  efss: EFSList,
-                 max_non_stop_loop_iter: int = None,
-                 ):
-
-        """
-        Initializes an EndpointFunctionCaller instance
-
-        Parameters:
-            driver (webdriver.Chrome): The Chrome WebDriver instance to use
-            wait (WebDriverWait): The WebDriverWait instance to use
-            end_case (EndpointFunctionStruct): The EndpointFunctionStruct that will exit the loop if detected
-            efss (EFSList): The list of EndpointFunctionStructs to call in a loop
-            max_non_stop_loop_iter (int): The maximum number of iterations to perform in the loop before 
-            stopping automatically to avoid an infinite loop. (its value is double the length of efss.efss + end_cases.efss)
-        """
+                 max_non_stop_loop_iter: Optional[int] = None):
         self.driver = driver
         self.wait = wait
-        if isinstance(end_cases, EndpointFunctionStruct):
-            self.end_cases = EFSList(**{"efss": [end_cases]})
-        else:
-            self.end_cases = end_cases
+        self.end_cases = end_cases
         self.efss = efss
+        
+        # Heuristic for max iterations if not provided
         if max_non_stop_loop_iter is None:
-            self.max_non_stop_loop_iter = ( len(self.efss.efss) * len(self.end_cases.efss) ) * 10
+            self.max_non_stop_loop_iter = (len(self.efss.efss) + len(self.end_cases.efss)) * 5
         else:
             self.max_non_stop_loop_iter = max_non_stop_loop_iter
-        self.__actual_iter: int = 0
-        self.__actual_func_repetitions: int = 0
-        self.__actual_func: Callable = None
-        self.__exit_loop: bool = False
+            
+        self._last_func: Optional[Callable] = None
+        self._func_repetitions = 0
 
-    def loop(self) -> tuple[webdriver.Chrome, WebDriverWait]:
+    def _should_execute(self, efs: EndpointFunctionStruct) -> bool:
+        """Determines if a function should be executed based on URL regex or NO_REGEX."""
+        if efs.regex == NO_REGEX:
+            return True
+        return bool(re.match(efs.regex, self.driver.current_url))
+
+    def loop(self) -> Tuple[webdriver.Chrome, WebDriverWait]:
         """
-        Loops through the list of EndpointFunctionStructs and calls the functions until the end case is detected
+        Main execution loop. It iterates through available functions and 
+        exit conditions until an end case returns True or max iterations are reached.
         """
-        self.__exit_loop = False
-        while self.__actual_iter < self.max_non_stop_loop_iter and not self.__exit_loop:
-
-            for efs in self.efss.efss:
-                print("evaluating endpoint:", efs.regex, "\nfunc:", efs.func.__name__)
-                if (re.match(efs.regex, self.driver.current_url) or efs.regex == NO_REGEX):
-                    if self.__actual_func == efs.func:
-                        self.__actual_func_repetitions += 1
-                        if self.__actual_func_repetitions > efs.max_func_repetition:
-                            pass
-                            # raise InterruptedError(f"Maximum number of repetitions reached for function: {efs.func.__name__}, max repetitions: {efs.max_func_repetition}")
-                    else:
-                        efs.func(self.driver, self.wait) # In future versions, maybe more params more fexible and dynamic may be added to functions passed
-                        print("     executing func:", efs.func.__name__)
-                        self.__actual_func = efs.func
-                        self.__actual_func_repetitions = 0
-                else:
-                    self.__actual_iter += 1
-
-                for efs in self.end_cases.efss:
-                    if (re.match(efs.regex, self.driver.current_url) or efs.regex == NO_REGEX):#and self.__actual_func != efs.func:
-                        print("     executing end case:", efs.func.__name__)
-                        if efs.func(self.driver, self.wait):
-                            self.__actual_func = efs.func
-                            self.__exit_loop = True
-                            break
-                        else:
-                            self.__actual_iter += 1
-                    else:
-                        self.__actual_iter += 1
-                if self.__exit_loop:
-                    break
-                
-        if self.__actual_iter >= self.max_non_stop_loop_iter:
-            raise InterruptedError("Maximum number of iterations reached")
+        actual_iter = 0
         
-        return self.driver, self.wait
+        while actual_iter < self.max_non_stop_loop_iter:
+            # 1. Check End Cases first (Priority)
+            for efs in self.end_cases.efss:
+                if self._should_execute(efs):
+                    logger.debug(f"Evaluating end case: {efs.func.__name__}")
+                    if efs.func(self.driver, self.wait):
+                        logger.info(f"End case reached: {efs.func.__name__}")
+                        return self.driver, self.wait
+
+            # 2. Check regular EFS
+            executed_any = False
+            for efs in self.efss.efss:
+                if self._should_execute(efs):
+                    # Prevent infinite loops of the same function if it doesn't change state
+                    if self._last_func == efs.func:
+                        self._func_repetitions += 1
+                        if self._func_repetitions >= efs.max_func_repetition:
+                            continue 
+                    else:
+                        self._last_func = efs.func
+                        self._func_repetitions = 0
+
+                    logger.info(f"Executing: {efs.func.__name__}")
+                    efs.func(self.driver, self.wait)
+                    executed_any = True
+                    break # Execute one action per iteration to allow state to refresh
+
+            if not executed_any:
+                actual_iter += 1
+                time.sleep(1) # Small sleep to avoid CPU pinning if no state is detected
+            else:
+                actual_iter = 0 # Reset iteration counter on successful action
+
+        raise TimeoutError("Maximum iterations reached without hitting an end case.")
